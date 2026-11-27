@@ -2,7 +2,7 @@
 
 Register of all tests, grouped by kind and sorted by the [FEATURES.md](FEATURES.md) number each test covers. `npm test` runs everything; the guard `tests/docs-contract.sh` fails when a feature has no test entry here or when any test carries a skip/xfail marker — tests are never skipped.
 
-The e2e stack (`tests/e2e/`) runs this image **together with mwaeckerlin/nginx** and tests the real pairing — nginx is a sibling project and consumed as a prebuilt image (a locally built one takes precedence over the hub version). The nginx-only behaviour (static, SPA, languages, PHP optionality) is tested in the nginx project, which runs entirely without PHP.
+The e2e stack (`tests/e2e/`) runs this image **together with mwaeckerlin/nginx** and tests the real pairing — nginx is a sibling project and consumed as a prebuilt image (a locally built one takes precedence over the hub version). The nginx-only behaviour (static, SPA, languages, PHP optionality) is tested in the nginx project, which runs entirely without PHP. The test application under `tests/e2e/apps/php/` is copied into an image derived from the image of this run and into one derived from mwaeckerlin/nginx; nothing is mounted from the host.
 
 ## End-to-end
 
@@ -20,7 +20,8 @@ pytest runs against the real compose stack.
 
 ## Image contract
 
-- **F1** `tests/module-contract.sh` › modules_of_php-fpm, modules_of_php — php-fpm and the PHP CLI load every module of `tests/expected-modules.txt`, the modules of the image built on the PHP packages of Alpine; a module marked `@8.5` there, such as `lexbor` and `uri`, is expected from PHP 8.5 on.
+- **F1** `tests/module-contract.sh` › modules_of_php-fpm, modules_of_php — php-fpm and the PHP CLI load every module of `tests/expected-modules.txt`, the modules of the image built on `php:*-fpm-alpine`; a module marked `@8.5` there, such as `lexbor` and `uri`, is expected from PHP 8.5 on.
+- **F1** `tests/config-contract.sh` › include_path_default_in_php_fpm, include_path_finds_pear_in_cli — `php-fpm -i` reports the include path `.:/usr/local/lib/php`, and the PHP CLI resolves `PEAR.php` to `/usr/local/lib/php/PEAR.php`.
 - **F1** `tests/config-contract.sh` › module_imagick — the conditional imagick install step really ran.
 - **F3** `tests/config-contract.sh` › display_errors_off, display_startup_errors_off — errors are never displayed to clients.
 - **F5** `tests/config-contract.sh` › fatal_error_backtraces_locked — the pool locks `fatal_error_backtraces` off with `php_admin_flag`.
@@ -32,7 +33,13 @@ pytest runs against the real compose stack.
 - **F7** `tests/image-contract.sh` › no sh, no bash, no busybox, no perl — the shipped image is headless.
 - **F11** `tests/image-contract.sh`, `tests/config-contract.sh` and `tests/module-contract.sh` run every check above also against `mwaeckerlin/php-fpm:8.3` and `mwaeckerlin/php-fpm:8.4`.
 - **F11** `tests/module-contract.sh` › php_branch_of_php-fpm, php_branch_of_php: php-fpm and the PHP CLI of `mwaeckerlin/php-fpm:8.3` report PHP 8.3, those of `mwaeckerlin/php-fpm:8.4` PHP 8.4.
+- **F1** `tests/module-contract.sh` › php_branch_of_php-fpm (8.5), php_branch_of_php (8.5), modules_of_php-fpm, modules_of_php: `mwaeckerlin/php-fpm` reports PHP 8.5 and loads `gettext` (regression: `php:fpm-alpine` moved to PHP 8.6, apcu 5.1.28 did not compile, and no image was published from 2026-11-19 on).
 - **F11** `tests/config-contract.sh` › fatal_error_backtraces_locked, pool_settings_known: on PHP 8.5 the pool locks `fatal_error_backtraces` off, on PHP 8.3 and 8.4 the setting does not exist and the pool does not name it; the start log of php-fpm carries no «Unable to set».
+
+## Compose contract
+
+- **F12** `tests/compose-contract.sh` › docker-compose_ports_bind_address, readme_example_ports_bind_address, selftest_fixed_address_detected — every port published in `docker-compose.yml` and in the YAML examples of the README starts with `${BIND_ADDRESS:+${BIND_ADDRESS:-}:}`, and an entry without it or with a fixed default address is detected.
+- **F12** `tests/compose-contract.sh` › docker-compose_rendered_every_address, docker-compose_renders_without_warning, docker-compose_rendered_bind_address — `docker compose config` renders without a warning, and it renders every port of `docker-compose.yml` without a host address when `BIND_ADDRESS` is unset or empty, which Docker publishes on every IPv4 and IPv6 address, and with exactly the address that `BIND_ADDRESS` names when it is set.
 
 ## Workflow contract
 

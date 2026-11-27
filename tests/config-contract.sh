@@ -86,6 +86,19 @@ else
         _fail "${IMAGE}_shell_functions_disabled_in_cli_proc_open_kept" "$(echo ${CLI})"
     fi
 
+    # include_path is the compiled default of the official image, where PEAR lies
+    if grep -q '^include_path => \.:/usr/local/lib/php => ' <<<"${INFO}"; then
+        _pass "${IMAGE}_include_path_default_in_php_fpm"
+    else
+        _fail "${IMAGE}_include_path_default_in_php_fpm" "$(grep '^include_path' <<<"${INFO}" || echo 'setting not reported')"
+    fi
+    PEAR=$(docker run --rm --pull=never --entrypoint /usr/bin/php "${IMAGE}" -r 'echo stream_resolve_include_path("PEAR.php") ?: "not found";' 2>&1)
+    if [[ "${PEAR}" == "/usr/local/lib/php/PEAR.php" ]]; then
+        _pass "${IMAGE}_include_path_finds_pear_in_cli"
+    else
+        _fail "${IMAGE}_include_path_finds_pear_in_cli" "PEAR.php resolves to: ${PEAR}"
+    fi
+
     # the default module set includes php-imagick; its pecl loader is installed
     # by a conditional Dockerfile step — if that step is silently skipped, the
     # module is missing even though the package list requests it.

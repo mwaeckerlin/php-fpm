@@ -1,8 +1,11 @@
-ARG PHP_IMAGE=php:fpm-alpine
+# php:8.5-fpm-alpine instead of php:fpm-alpine: apcu 5.1.28, its latest release, does not
+# compile with PHP 8.6 (php_verror takes four arguments there); back to
+# php:fpm-alpine once apcu has a release for PHP 8.6
+ARG PHP_IMAGE=php:8.5-fpm-alpine
 FROM ${PHP_IMAGE} AS build
 RUN apk upgrade --no-cache --purge --clean-protected
 # PHP modules, override at build time to reduce / extend.
-ARG PHP_MODULES="apcu bcmath bz2 exif gd gmp imagick intl ldap mysqli pcntl pdo_mysql redis sysvsem zip"
+ARG PHP_MODULES="apcu bcmath bz2 exif gd gettext gmp imagick intl ldap mysqli pcntl pdo_mysql redis sysvsem zip"
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions \
     /usr/local/bin/install-php-extensions
 # PHP's Makefile has a variable PHP_MODULES of its own; pecl.php.net times out under load

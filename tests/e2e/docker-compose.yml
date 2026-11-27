@@ -2,27 +2,40 @@
 # forwards *.php requests to the FastCGI backend (nginx default php-fpm:9000 —
 # no extra configuration needed), plus a pytest test-runner.
 #
-# nginx is a sibling project and therefore consumed as a prebuilt image, never
-# built from here; a locally built mwaeckerlin/nginx takes precedence over the
-# hub version. Both containers see the same /app so nginx's try_files finds
-# the PHP scripts and php-fpm executes them.
+# `base` builds mwaeckerlin/php-fpm from this project's source. `php-fpm` is
+# an image derived from it with the test application in /app, the layout every
+# application image built on this one has; it takes the base through
+# `additional_contexts`, so the suite always tests the image of this run.
+# `nginx` is derived from mwaeckerlin/nginx, a sibling project consumed as a
+# prebuilt image (a locally built one takes precedence over the hub version),
+# with the same files, so nginx's try_files finds the PHP scripts and php-fpm
+# executes them.
 # distinct project name: both this and the nginx e2e stack live in a
 # directory called e2e — without an explicit name they would collide
 name: php-fpm-e2e
 
 services:
 
-  php-fpm:
+  base:
     image: mwaeckerlin/php-fpm
     build:
       context: ../..
-    volumes:
-      - ./apps/php:/app:ro
+
+  php-fpm:
+    build:
+      context: apps/php
+      dockerfile_inline: |
+        FROM mwaeckerlin/php-fpm
+        COPY . /app
+      additional_contexts:
+        mwaeckerlin/php-fpm: service:base
 
   nginx:
-    image: mwaeckerlin/nginx
-    volumes:
-      - ./apps/php:/app:ro
+    build:
+      context: apps/php
+      dockerfile_inline: |
+        FROM mwaeckerlin/nginx
+        COPY . /app
     depends_on:
       - php-fpm
 

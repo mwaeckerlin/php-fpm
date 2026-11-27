@@ -10,7 +10,7 @@ This is the most lean and secure image for PHP servers:
  - small attack surface
  - starts as non root user
 
-Run this production runtime image as the **final stage** of a multi-stage build (copy your PHP project into `/app`). It is a runtime image, never a build image; PHP comes from the official image [php:fpm-alpine], which follows the newest PHP release, and ships on the runtime base [mwaeckerlin/scratch]. The image carries `php-fpm` at `/usr/sbin/php-fpm` and the PHP CLI at `/usr/bin/php`, with the same modules and configuration.
+Run this production runtime image as the **final stage** of a multi-stage build (copy your PHP project into `/app`). It is a runtime image, never a build image; PHP comes from the official image [php:fpm-alpine], which follows the newest PHP release, and ships on the runtime base [mwaeckerlin/scratch]. For now `latest` is built on `php:8.5-fpm-alpine`, PHP 8.5: apcu 5.1.28, its latest release, does not compile with PHP 8.6, and `latest` returns to `php:fpm-alpine` once apcu has a release for PHP 8.6. The image carries `php-fpm` at `/usr/sbin/php-fpm` and the PHP CLI at `/usr/bin/php`, with the same modules and configuration.
 
 For applications that do not run on the newest PHP yet, the same image is also published on the older PHP branches that still get security fixes: `mwaeckerlin/php-fpm:8.4` from `php:8.4-fpm-alpine` and `mwaeckerlin/php-fpm:8.3` from `php:8.3-fpm-alpine`, each also with the day of the build and the version, e.g. `8.4-20261031` and `8.4-1.2.14`. They carry the same modules and configuration and are rebuilt in the same hourly check as `latest`. On PHP 8.3 and 8.4 the pool has no `fatal_error_backtraces`, which PHP introduced with 8.5.
 
@@ -23,7 +23,7 @@ By default all often used PHP modules are included in build time argument `PHP_M
 
 If you need additional PHP modules, or if you want to remove non-needed modules, you may pass your customized `PHP_MODULES` list in `--build-arg`. It is a space separated list of PHP module names as [install-php-extensions] knows them, for example `apcu gd imagick intl`; each module is compiled against the PHP of the image, together with the Alpine libraries it needs. The modules the official image compiles in (among them `ctype`, `curl`, `dom`, `mbstring`, `openssl`, `session`, `sodium` and Zend OPcache) are always there. Be aware, that additional files other than the libraries the modules link are not automatically copied into the final target image; they must be added to the `tar` command, such as e.g. `/usr/share/ImageMagick*` or `/usr/share/icu`.
 
-An image built on this one adds a module of its own in a build stage `FROM php:fpm-alpine` with `install-php-extensions`, and copies the module from `/usr/local/lib/php/extensions` and its ini file from `/usr/local/etc/php/conf.d` into the same paths of this image.
+An image built on this one adds a module of its own in a build stage on the same PHP as this image, `FROM php:8.5-fpm-alpine` for `latest` and `FROM php:8.4-fpm-alpine` for `8.4`, with `install-php-extensions`, because a module compiled for another PHP is not loaded, and copies the module from `/usr/local/lib/php/extensions` and its ini file from `/usr/local/etc/php/conf.d` into the same paths of this image.
 
 Feel free to suggest additional modules that should be part of the default image.
 
@@ -31,6 +31,8 @@ Feel free to suggest additional modules that should be part of the default image
 ## Ports
 
 Port `9000` exposes PHP-FPM inside the container network. Never publish this port to the host or the internet — only the attached [mwaeckerlin/nginx] container needs to reach it.
+
+The example `docker-compose.yml` and the examples below publish the nginx container on every address of the host, IPv4 and IPv6, as long as `BIND_ADDRESS` is unset or empty. `BIND_ADDRESS` limits it to one address of the host: `127.0.0.1` serves the local machine alone, an IPv6 address stands in brackets, such as `[::1]`. `0.0.0.0` publishes on every IPv4 address and on no IPv6 address.
 
 ## Health Check
 
@@ -64,7 +66,7 @@ A `-d` option of php-fpm and a `php_value` in a pool file still override them.
 
 Mount or fill in the same PHP application directory to [mwaeckerlin/nginx] and [mwaeckerlin/php-fpm] at `/app` (e.g. a volume on `/app/wp-content` for WordPress). Both containers need the same mount so uploads/plugins/theme files stay consistent.
 
-All features are listed in [FEATURES.md](FEATURES.md), all tests in [TESTS.md](TESTS.md). `npm test` runs the docs contract (every feature has a test, no skipped tests), the image contract (headless image), the config contract (production-safe defaults) and the end to end suite under `tests/e2e/`, which starts this image together with [mwaeckerlin/nginx] and verifies the real pairing (PHP execution, front controller, HTTPS signalling, signature and session hardening) with pytest. nginx is a sibling project and consumed as a prebuilt image — a locally built `mwaeckerlin/nginx` takes precedence over the hub version.
+All features are listed in [FEATURES.md](FEATURES.md), all tests in [TESTS.md](TESTS.md), the architecture is described in [ARCHITECTURE.md](ARCHITECTURE.md); `npm run build:doc` renders its diagrams with PlantUML. `npm test` runs the docs contract (every feature has a test, no skipped tests), the compose contract (every published port lies on every address of the host unless `BIND_ADDRESS` names one), the image contract (headless image), the config contract (production-safe defaults), the module contract (php-fpm and the PHP CLI load every module of `tests/expected-modules.txt`) and the end to end suite under `tests/e2e/`, which starts this image together with [mwaeckerlin/nginx] and verifies the real pairing (PHP execution, front controller, HTTPS signalling, signature and session hardening) with pytest. The suite copies its test application into an image derived from this one and into one derived from [mwaeckerlin/nginx], the way an application image is built. nginx is a sibling project and consumed as a prebuilt image — a locally built `mwaeckerlin/nginx` takes precedence over the hub version.
 
 See `docker-compose.yml` for a simple example:
 
@@ -73,14 +75,14 @@ See `docker-compose.yml` for a simple example:
 - browse to [http://localhost:8080/] to view the example
 - stop with key `ctrl+c` (or `npm stop` for daemon mode)
 
-By default you see PHP-Info, so you can verify your setup in this simple example.
+By default you see PHP-Info, so you can verify your setup in this simple example. The example builds an image derived from this one and one derived from [mwaeckerlin/nginx], each with `index.php` copied into `/app`; the nginx container finds the PHP-FPM container through `PHP_FPM_HOST: example-php-fpm`, its service name.
 
 
 ## MySQL
 
 A [mysql] instance or any other database can be linked as, e.g. `mysql`, respectively, so as a convention, the hostname of the [mysql] server shall be `mysql`. But since you will have to configure MySQL in your PHP application, it can be anything else, as long as it is correctly configured. So details depend on the usage.
 
-Be aware, that [mysql] connection depends on the optional `php-mysqli` module in `PHP_MODULES`.
+Be aware, that [mysql] connection depends on the optional `mysqli` module in `PHP_MODULES`.
 
 
 ## Examples
@@ -120,8 +122,11 @@ RUN find . -name '*.php' -exec sh -c "rm {} && touch {}" \; # Remove all PHP fil
 RUN ${ALLOW_USER} wp-content
 
 FROM mwaeckerlin/nginx
+ENV PHP_FPM_HOST="wordpress-php-fpm"
 COPY --from=wordpress /app /app
 ```
+
+`PHP_FPM_HOST` names the PHP-FPM service of the compose file below; the base image [mwaeckerlin/nginx] defaults to `php-fpm`.
 
 
 ### Wordpress PHP-FPM Server
@@ -148,27 +153,20 @@ RUN ${ALLOW_USER} wp-content wp-secrets
 COPY wp-config.php wp-config.php
 
 FROM mwaeckerlin/php-fpm
-ENV WORDPRESS_DB_HOST "mysql"
-ENV WORDPRESS_DB_PORT "3306"
-ENV WORDPRESS_DB_NAME "wordpress"
-ENV WORDPRESS_DB_USER "wordpress"
-ENV WORDPRESS_DB_PASSWORD "wordpress"
-ENV WORDPRESS_DB_CHARSET "utf8mb4"
-ENV WORDPRESS_DB_COLLATE ""
-ENV WORDPRESS_TABLE_PREFIX "wp_"
-ENV WORDPRESS_AUTH_KEY "change-me"
-ENV WORDPRESS_SECURE_AUTH_KEY "change-me"
-ENV WORDPRESS_LOGGED_IN_KEY "change-me"
-ENV WORDPRESS_NONCE_KEY "change-me"
-ENV WORDPRESS_AUTH_SALT "change-me"
-ENV WORDPRESS_SECURE_AUTH_SALT "change-me"
-ENV WORDPRESS_LOGGED_IN_SALT "change-me"
-ENV WORDPRESS_NONCE_SALT "change-me"
-ENV WORDPRESS_HOME ""
-ENV WORDPRESS_SITEURL ""
-ENV WORDPRESS_DEBUG "false"
+ENV WORDPRESS_DB_HOST="mysql"
+ENV WORDPRESS_DB_PORT="3306"
+ENV WORDPRESS_DB_NAME="wordpress"
+ENV WORDPRESS_DB_USER="wordpress"
+ENV WORDPRESS_DB_CHARSET="utf8mb4"
+ENV WORDPRESS_DB_COLLATE=""
+ENV WORDPRESS_TABLE_PREFIX="wp_"
+ENV WORDPRESS_HOME=""
+ENV WORDPRESS_SITEURL=""
+ENV WORDPRESS_DEBUG="false"
 COPY --from=wordpress /app /app
 ```
+
+The image sets no database password and no key or salt: a value in the image is the same in every installation. Without `WORDPRESS_DB_PASSWORD` the database connection fails at once, and `wp-config.php` generates the keys and salts the operator does not set.
 
 ### Composing Wordpress
 
@@ -189,7 +187,7 @@ services:
   wordpress-nginx:
     image: mwaeckerlin/wordpress-nginx
     ports:
-      - "8123:8080"
+      - "${BIND_ADDRESS:+${BIND_ADDRESS:-}:}8123:8080"
     volumes:
       - wp-content:/app/wp-content
 

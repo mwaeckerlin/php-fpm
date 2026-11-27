@@ -1,4 +1,5 @@
-# measured on 1.2.5 (Alpine packages, PHP 8.5.11), without the SAPI cgi-fcgi;
+# the default PHP_MODULES of the Dockerfile on php:*-fpm-alpine plus what PHP
+# compiles in, without the SAPI cgi-fcgi;
 # name@8.5 is a module PHP carries from 8.5 on
 apcu
 bcmath
@@ -12,6 +13,7 @@ exif
 fileinfo
 filter
 gd
+gettext
 gmp
 hash
 iconv

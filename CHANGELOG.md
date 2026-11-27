@@ -1,5 +1,14 @@
 # Changelog
 
+- 2026-11-27 **1.2.15**
+    - `latest` is built on PHP 8.5 from `php:8.5-fpm-alpine`: `php:fpm-alpine` moved to PHP 8.6 on 2026-11-19, and apcu 5.1.28, its latest release, does not compile with PHP 8.6, so no image was published since; `latest` goes back to `php:fpm-alpine` once apcu has a release for PHP 8.6
+    - The module `gettext` is in the default set, so an image built on this one, such as `mwaeckerlin/lam`, no longer compiles it against another PHP
+    - ARCHITECTURE.md describes how the image is built, configured, run and published, with its diagrams
+    - PHP searches included files in `/usr/local/lib/php`, the default of the official image, where PEAR lies; the configuration had named `/usr/share/php7`, which the image does not have, so `require 'PEAR.php'` failed
+    - The example stack and the end to end suite copy their PHP files into images derived from this one and from mwaeckerlin/nginx instead of mounting them from the host, so the tests run the file layout of a real application image
+    - `BIND_ADDRESS` limits the port that the example stack and the examples of the README publish to one address of the host, `127.0.0.1` for the local machine alone; without it the port stays on every address, IPv4 and IPv6, as before
+    - The WordPress examples of the README match the published images: the nginx image names its PHP-FPM service in `PHP_FPM_HOST`, and the PHP-FPM image sets no database password and no key or salt
+
 - 2026-10-31 **1.2.14**
     - `mwaeckerlin/php-fpm:8.3` and `mwaeckerlin/php-fpm:8.4` are published: the test of 1.2.13 expected the modules `lexbor` and `uri`, which PHP carries from 8.5 on only, and stopped every image of that version before publication
 
