@@ -31,10 +31,11 @@ pytest runs against the real compose stack.
 - **F9** `tests/config-contract.sh` › unhealthy_without_php_fpm, healthy_with_php_fpm, healthcheck_declared — `health.php` fails without a running php-fpm, gets `pong` from the running one, and the image declares it as `HEALTHCHECK`.
 - **F7** `tests/config-contract.sh` › shell_functions_disabled_in_php_fpm, shell_functions_disabled_in_cli_proc_open_kept — `php-fpm -i` lists `exec,shell_exec,system,passthru` in `disable_functions`, and the PHP CLI sees those four as missing and `proc_open` as present.
 - **F7** `tests/image-contract.sh` › no sh, no bash, no busybox, no perl — the shipped image is headless.
-- **F11** `tests/image-contract.sh`, `tests/config-contract.sh` and `tests/module-contract.sh` run every check above also against `mwaeckerlin/php-fpm:8.3` and `mwaeckerlin/php-fpm:8.4`.
-- **F11** `tests/module-contract.sh` › php_branch_of_php-fpm, php_branch_of_php: php-fpm and the PHP CLI of `mwaeckerlin/php-fpm:8.3` report PHP 8.3, those of `mwaeckerlin/php-fpm:8.4` PHP 8.4.
-- **F1** `tests/module-contract.sh` › php_branch_of_php-fpm (8.5), php_branch_of_php (8.5), modules_of_php-fpm, modules_of_php: `mwaeckerlin/php-fpm` reports PHP 8.5 and loads `gettext` (regression: `php:fpm-alpine` moved to PHP 8.6, apcu 5.1.28 did not compile, and no image was published from 2026-11-19 on).
-- **F11** `tests/config-contract.sh` › fatal_error_backtraces_locked, pool_settings_known: on PHP 8.5 the pool locks `fatal_error_backtraces` off, on PHP 8.3 and 8.4 the setting does not exist and the pool does not name it; the start log of php-fpm carries no «Unable to set».
+- **F11** `tests/image-contract.sh`, `tests/config-contract.sh` and `tests/module-contract.sh` run every check above also against `mwaeckerlin/php-fpm:8.3`, `mwaeckerlin/php-fpm:8.4` and `mwaeckerlin/php-fpm:8.5`.
+- **F11** `tests/module-contract.sh` › php_branch_of_php-fpm, php_branch_of_php: php-fpm and the PHP CLI of `mwaeckerlin/php-fpm:8.3` report PHP 8.3, those of `mwaeckerlin/php-fpm:8.4` PHP 8.4, those of `mwaeckerlin/php-fpm:8.5` PHP 8.5.
+- **F1** `tests/module-contract.sh` › modules_of_php-fpm, modules_of_php: `mwaeckerlin/php-fpm`, built on `php:fpm-alpine`, loads `apcu` and `gettext` (regression: `php:fpm-alpine` moved to PHP 8.6, apcu 5.1.28 did not compile, and no image was published from 2026-11-19 on).
+- **F13** `tests/build-contract.sh` › module_from_the_build_stage_loads_in_php-fpm, module_from_the_build_stage_loads_in_php, module_from_the_build_stage_works — `tests/e2e/module/Dockerfile`, the recipe of the README, compiles `xsl` in the build stage and copies it with its configuration and libraries into the runtime; php-fpm and the PHP CLI list `xsl` and report no warning at start, and the CLI transforms a document with it. Run by `tests/image-check.sh config` for `latest`, `8.3`, `8.4` and `8.5`; a build stage of another PHP branch than the runtime turns it red.
+- **F11** `tests/config-contract.sh` › fatal_error_backtraces_locked, pool_settings_known: from PHP 8.5 on the pool locks `fatal_error_backtraces` off, on PHP 8.3 and 8.4 the setting does not exist and the pool does not name it; the start log of php-fpm carries no «Unable to set».
 
 ## Compose contract
 
@@ -43,4 +44,5 @@ pytest runs against the real compose stack.
 
 ## Workflow contract
 
+- **F8** `tests/pipeline-contract.sh` › test_reads_built_image — no npm script named `test` or `test:*`, no pre or post script and no script they call with `npm run` builds an image, so the test step of the pipeline tests the image of its build step (regression: `npm run build` inside `test:image` built the image a second time and resolved its parent images again).
 - **F8** `tests/workflow-contract.sh` of `mwaeckerlin/scratch` — the reusable workflow selects exactly the images a repository publishes; this repository calls it from `.github/workflows/docker.yml`.

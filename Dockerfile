@@ -1,17 +1,29 @@
-# php:8.5-fpm-alpine instead of php:fpm-alpine: apcu 5.1.28, its latest release, does not
-# compile with PHP 8.6 (php_verror takes four arguments there); back to
-# php:fpm-alpine once apcu has a release for PHP 8.6
-ARG PHP_IMAGE=php:8.5-fpm-alpine
+ARG PHP_IMAGE=php:fpm-alpine
+
+# published as mwaeckerlin/php-fpm:build: the PHP of the runtime with its modules,
+# install-php-extensions, phpize and the headers, for images that compile a module of their own
 FROM ${PHP_IMAGE} AS build
 RUN apk upgrade --no-cache --purge --clean-protected
 # PHP modules, override at build time to reduce / extend.
 ARG PHP_MODULES="apcu bcmath bz2 exif gd gettext gmp imagick intl ldap mysqli pcntl pdo_mysql redis sysvsem zip"
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions \
     /usr/local/bin/install-php-extensions
-# PHP's Makefile has a variable PHP_MODULES of its own; pecl.php.net times out under load
+# PHP's Makefile has a variable PHP_MODULES of its own.
+# APCu from its default branch where its release does not compile (PHP 8.6, krakjoe/apcu#634);
+# pecl refuses the version 5.1.29-dev of that branch, so PHP's own installer builds it from the source
+RUN case " ${PHP_MODULES} " in *" apcu "*) unset PHP_MODULES \
+    && for attempt in 1 2 3 4 5 6 7 8 9 10; do \
+        install-php-extensions apcu && exit 0; \
+        rm -rf /tmp/apcu && mkdir /tmp/apcu \
+        && curl -fsSL https://codeload.github.com/krakjoe/apcu/tar.gz/master | tar xz -C /tmp/apcu --strip-components=1 \
+        && docker-php-ext-install /tmp/apcu && rm -rf /tmp/apcu && exit 0; \
+        sleep 90; done; exit 1 ;; esac
+# pecl.php.net times out under load; install-php-extensions skips an APCu that is already there
 RUN modules="${PHP_MODULES}" && unset PHP_MODULES \
     && for attempt in 1 2 3 4 5 6 7 8 9 10; do install-php-extensions ${modules} && exit 0; sleep 90; done; exit 1
 RUN case " $PHP_MODULES " in *" imagick "*) apk add --no-cache imagemagick-svg librsvg ;; esac
+
+FROM build AS files
 RUN rm -f /usr/local/etc/php-fpm.d/*.conf /usr/local/etc/php-fpm.conf.default
 COPY php-fpm.conf /usr/local/etc/php-fpm.conf
 COPY www.conf /usr/local/etc/php-fpm.d/www.conf
@@ -48,5 +60,5 @@ EXPOSE 9000
 ENTRYPOINT [ "/usr/sbin/php-fpm", "-F", "-O" ]
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD ["/usr/bin/php", "/usr/local/bin/health.php"]
-COPY --from=build /root /
+COPY --from=files /root /
 COPY --chmod=644 fastcgi.php health.php /usr/local/bin/

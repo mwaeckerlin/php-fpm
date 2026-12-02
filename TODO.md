@@ -4,5 +4,9 @@ One line per task, newest on top: date, status, who asked. An entry is removed w
 
 ## Maintainer orders
 
-- 2026-11-26 · open, waits for apcu · Marc: `latest` goes back to `php:fpm-alpine` once apcu has a release that compiles with PHP 8.6 (latest release today: 5.1.28); the switch changes the default and the comment in `Dockerfile:1-4`, removes the `8.5` argument of `tests/module-contract.sh` in `package.json` `test:config`, and the 8.5 wording in README, FEATURES F1, ARCHITECTURE and TESTS.md
+- 2026-12-01 · implemented in 1.2.16, waits for the green pipeline and the npnp proof of `tests/build-contract.sh` · session mwaeckerlin: `latest` back on `php:fpm-alpine` without a written PHP version (APCu from its default branch where its release does not compile), the tag `8.5` (F11), and the build tags `build`, `8.3-build`, `8.4-build`, `8.5-build` for derived images (F13)
+
+## From other sessions
+
+- 2026-12-01, in progress, session mwaeckerlin: B1, the pipeline builds the image a second time because a test script ran npm run build; tests/pipeline-contract.sh, then commit, push and pipeline.
 

@@ -1,44 +1,61 @@
-# Minimalistic Secure Docker Image for PHP Server
+# PHP-FPM
 
-This image is about 74MB in size and has no shell, so it is small, fast and secure. If built minimalistically without any additional PHP module (`docker compose build --build-arg PHP_MODULES=""`), then the image size is only about 12MB.
+**Run PHP applications behind nginx with the PHP modules they need.**
 
-Serves PHP [FPM] when attached to [mwaeckerlin/nginx] and optionally connects to [mysql]. Used to serve a PHP project.
+`mwaeckerlin/php-fpm` provides PHP [FPM] for [mwaeckerlin/nginx], plus the PHP CLI with the same modules and configuration. It can connect to [mysql] or another database supported by the application and its installed PHP modules.
 
-This is the most lean and secure image for PHP servers:
- - extremely small size, minimalistic dependencies
- - no shell, only the server command
- - small attack surface
- - starts as non root user
+The production runtime runs as an unprivileged user and contains no shell or package manager. Use it as the final stage of a multi-stage build and copy the PHP application into `/app`. PHP comes from the official [php:fpm-alpine] image; the runtime base is [mwaeckerlin/scratch]. PHP versions, libraries and module choices determine the image size.
 
-Run this production runtime image as the **final stage** of a multi-stage build (copy your PHP project into `/app`). It is a runtime image, never a build image; PHP comes from the official image [php:fpm-alpine], which follows the newest PHP release, and ships on the runtime base [mwaeckerlin/scratch]. For now `latest` is built on `php:8.5-fpm-alpine`, PHP 8.5: apcu 5.1.28, its latest release, does not compile with PHP 8.6, and `latest` returns to `php:fpm-alpine` once apcu has a release for PHP 8.6. The image carries `php-fpm` at `/usr/sbin/php-fpm` and the PHP CLI at `/usr/bin/php`, with the same modules and configuration.
+## Administration
 
-For applications that do not run on the newest PHP yet, the same image is also published on the older PHP branches that still get security fixes: `mwaeckerlin/php-fpm:8.4` from `php:8.4-fpm-alpine` and `mwaeckerlin/php-fpm:8.3` from `php:8.3-fpm-alpine`, each also with the day of the build and the version, e.g. `8.4-20261031` and `8.4-1.2.14`. They carry the same modules and configuration and are rebuilt in the same hourly check as `latest`. On PHP 8.3 and 8.4 the pool has no `fatal_error_backtraces`, which PHP introduced with 8.5.
+### PHP versions
+
+The `latest` tag uses `php:fpm-alpine`, the newest PHP release. The runtime provides `/usr/sbin/php-fpm` and `/usr/bin/php`.
+
+For applications that do not run on the newest PHP yet, the same image is also published on the older PHP branches that still get security fixes: `mwaeckerlin/php-fpm:8.5` from `php:8.5-fpm-alpine`, `mwaeckerlin/php-fpm:8.4` from `php:8.4-fpm-alpine` and `mwaeckerlin/php-fpm:8.3` from `php:8.3-fpm-alpine`, each also with the day of the build and the version, e.g. `8.4-20261031` and `8.4-1.2.14`. They carry the same modules and configuration and are rebuilt in the same hourly check as `latest`. On PHP 8.3 and 8.4 the pool has no `fatal_error_backtraces`, which PHP introduced with 8.5.
+
+Each runtime tag has a build tag from the same build: `build` for `latest`, `8.5-build` for `8.5`, `8.4-build` for `8.4` and `8.3-build` for `8.3`, also with the day of the build and the version, e.g. `build-20261201` and `8.4-build-1.2.16`. A build tag is the build stage of the runtime: the official PHP image with the modules of the runtime, `install-php-extensions`, `phpize` and the PHP headers. It contains a shell and a package manager and is meant for build stages only, never as a runtime.
 
 To build on another PHP branch yourself, pass the official image: `docker compose build --build-arg PHP_IMAGE=php:8.4-fpm-alpine`.
 
 
-## PHP Modules
+### PHP modules
 
-By default all often used PHP modules are included in build time argument `PHP_MODULES`, so that you can use this image out of the box in most contexts.
+The build argument `PHP_MODULES` selects the additional PHP modules. Its default includes modules used by common PHP applications.
 
-If you need additional PHP modules, or if you want to remove non-needed modules, you may pass your customized `PHP_MODULES` list in `--build-arg`. It is a space separated list of PHP module names as [install-php-extensions] knows them, for example `apcu gd imagick intl`; each module is compiled against the PHP of the image, together with the Alpine libraries it needs. The modules the official image compiles in (among them `ctype`, `curl`, `dom`, `mbstring`, `openssl`, `session`, `sodium` and Zend OPcache) are always there. Be aware, that additional files other than the libraries the modules link are not automatically copied into the final target image; they must be added to the `tar` command, such as e.g. `/usr/share/ImageMagick*` or `/usr/share/icu`.
+Pass a space-separated `PHP_MODULES` list through `--build-arg`, using the module names accepted by [install-php-extensions], for example `apcu gd imagick intl`. The build compiles them against the selected PHP version and includes their Alpine libraries. Modules compiled into the official image, including `ctype`, `curl`, `dom`, `mbstring`, `openssl`, `session`, `sodium` and Zend OPcache, remain available. A module may need additional data files beyond its linked libraries. Add those files to the build's archive selection, as the Dockerfile does for `/usr/share/ImageMagick*` and `/usr/share/icu`.
 
-An image built on this one adds a module of its own in a build stage on the same PHP as this image, `FROM php:8.5-fpm-alpine` for `latest` and `FROM php:8.4-fpm-alpine` for `8.4`, with `install-php-extensions`, because a module compiled for another PHP is not loaded, and copies the module from `/usr/local/lib/php/extensions` and its ini file from `/usr/local/etc/php/conf.d` into the same paths of this image.
+APCu comes from its latest release on PECL. Where that release does not compile with the PHP of the image, the build takes APCu from the default branch of its [source repository](https://github.com/krakjoe/apcu); once a release compiles, the build uses it again by itself.
 
-Feel free to suggest additional modules that should be part of the default image.
+To add a module in a derived image, compile it in the build tag of the runtime and copy the module, its configuration and the libraries it links into the runtime. The build tag carries exactly the PHP of the runtime, so the module loads; a module compiled for another PHP version does not. This adds `xsl` to `latest`; for `8.4`, write `mwaeckerlin/php-fpm:8.4-build` and `mwaeckerlin/php-fpm:8.4`:
 
+```Dockerfile
+FROM mwaeckerlin/php-fpm:build AS module
+RUN install-php-extensions xsl
+RUN mkdir /root/module
+RUN tar cph \
+        "$(php-config --extension-dir)/xsl.so" \
+        /usr/local/etc/php/conf.d/docker-php-ext-xsl.ini \
+        $(ldd "$(php-config --extension-dir)/xsl.so" | sed -n 's,.* => \([^ ]*\) .*,\1,p') \
+    | tar xpC /root/module/
 
-## Ports
+FROM mwaeckerlin/php-fpm
+COPY --from=module /root/module/ /
+```
 
-Port `9000` exposes PHP-FPM inside the container network. Never publish this port to the host or the internet — only the attached [mwaeckerlin/nginx] container needs to reach it.
+A module that runs a program, such as `gnupg` with `gpg`, also needs that program and the libraries it links in the archive.
+
+### Ports
+
+PHP-FPM listens on port `9000` inside the container network. Keep this port internal; the attached [mwaeckerlin/nginx] container forwards requests to it.
 
 The example `docker-compose.yml` and the examples below publish the nginx container on every address of the host, IPv4 and IPv6, as long as `BIND_ADDRESS` is unset or empty. `BIND_ADDRESS` limits it to one address of the host: `127.0.0.1` serves the local machine alone, an IPv6 address stands in brackets, such as `[::1]`. `0.0.0.0` publishes on every IPv4 address and on no IPv6 address.
 
-## Health Check
+### Health check
 
 The image declares a `HEALTHCHECK` that runs `/usr/bin/php /usr/local/bin/health.php`: it sends a FastCGI request for the ping page `/ping` of php-fpm and is healthy when php-fpm answers `pong`. The FastCGI client is `/usr/local/bin/fastcgi.php`; an image built on this one may `require` it and call `fastcgiGet(<script file>, <script name>)` for a check of its own, and declares its own `HEALTHCHECK` to replace this one.
 
-## Security Trade-Offs
+### Security trade-offs
 
 - **Environment is visible to PHP** (`clear_env = no`): applications are configured through environment variables (e.g. database credentials read by `wp-config.php`), so every PHP script can read the full container environment. Consequence: anything that leaks PHP variables (`phpinfo()`, debug pages) leaks your secrets too — never ship such pages, and only pass the environment variables the application really needs into the container.
 - **Errors are never displayed to clients**: `display_errors` is forced off at pool level (applications cannot re-enable it); errors go to the container log (`stderr`) with full `E_ALL` reporting instead. Verified by `tests/config-contract.sh`.
@@ -48,7 +65,7 @@ The image declares a `HEALTHCHECK` that runs `/usr/bin/php /usr/local/bin/health
 - **`exec`, `shell_exec`, `system` and `passthru` disabled** (`disable_functions`): the image has no shell, so these four could never run a command. Reported as disabled, an application that checks `function_exists()` first takes its own way instead of failing, as Nextcloud does for `sendmail` and Talk for its web server check. `proc_open` stays available for programs started without a shell. Verified by `tests/config-contract.sh`.
 
 
-## Configuration and Testing
+### Runtime settings
 
 The limits are environment variables with these defaults:
 
@@ -66,52 +83,61 @@ A `-d` option of php-fpm and a `php_value` in a pool file still override them.
 
 Mount or fill in the same PHP application directory to [mwaeckerlin/nginx] and [mwaeckerlin/php-fpm] at `/app` (e.g. a volume on `/app/wp-content` for WordPress). Both containers need the same mount so uploads/plugins/theme files stay consistent.
 
-All features are listed in [FEATURES.md](FEATURES.md), all tests in [TESTS.md](TESTS.md), the architecture is described in [ARCHITECTURE.md](ARCHITECTURE.md); `npm run build:doc` renders its diagrams with PlantUML. `npm test` runs the docs contract (every feature has a test, no skipped tests), the compose contract (every published port lies on every address of the host unless `BIND_ADDRESS` names one), the image contract (headless image), the config contract (production-safe defaults), the module contract (php-fpm and the PHP CLI load every module of `tests/expected-modules.txt`) and the end to end suite under `tests/e2e/`, which starts this image together with [mwaeckerlin/nginx] and verifies the real pairing (PHP execution, front controller, HTTPS signalling, signature and session hardening) with pytest. The suite copies its test application into an image derived from this one and into one derived from [mwaeckerlin/nginx], the way an application image is built. nginx is a sibling project and consumed as a prebuilt image — a locally built `mwaeckerlin/nginx` takes precedence over the hub version.
+### Local example
 
-See `docker-compose.yml` for a simple example:
+The example in `docker-compose.yml` starts nginx and PHP-FPM:
 
 - run `npm run build` to build the example
 - run `npm start` (foreground) or `npm run start:daemon` (background) to start the example
-- browse to [http://localhost:8080/] to view the example
+- browse to <http://localhost:8080/> to view the example
 - stop with key `ctrl+c` (or `npm stop` for daemon mode)
 
-By default you see PHP-Info, so you can verify your setup in this simple example. The example builds an image derived from this one and one derived from [mwaeckerlin/nginx], each with `index.php` copied into `/app`; the nginx container finds the PHP-FPM container through `PHP_FPM_HOST: example-php-fpm`, its service name.
+The page displays PHP-Info to show the installed PHP version and modules. Use this diagnostic page only for the local example: it exposes the PHP environment. Both derived images contain `index.php` under `/app`; nginx connects through `PHP_FPM_HOST: example-php-fpm`, the service name in the example.
 
 
-## MySQL
+### MySQL
 
-A [mysql] instance or any other database can be linked as, e.g. `mysql`, respectively, so as a convention, the hostname of the [mysql] server shall be `mysql`. But since you will have to configure MySQL in your PHP application, it can be anything else, as long as it is correctly configured. So details depend on the usage.
+Configure the database hostname in the PHP application. `mysql` is the conventional service name in these examples; another name works when the application's settings match it.
 
-Be aware, that [mysql] connection depends on the optional `mysqli` module in `PHP_MODULES`.
+A [mysql] connection through `mysqli` requires that module in `PHP_MODULES`.
 
 
-## Examples
+## Development
 
-The following Services are based on this image:
+### Tests
+
+```bash
+npm test
+```
+
+The suite checks the feature and test registers, compose port bindings, the runtime's absence of a shell, configuration defaults and the modules loaded by PHP-FPM and the PHP CLI. The expected modules are listed in `tests/expected-modules.txt`. For each PHP branch, `tests/e2e/module/Dockerfile` compiles a module in the build tag with the recipe above, and `tests/build-contract.sh` checks that PHP-FPM and the PHP CLI of the runtime load it.
+
+The end-to-end tests under `tests/e2e/` run PHP-FPM with a prebuilt [mwaeckerlin/nginx] image. They verify PHP execution, front-controller routing, HTTPS signalling, signature settings and session hardening with pytest. Each service uses a derived image with the test application copied into `/app`; a local `mwaeckerlin/nginx` image takes precedence over Docker Hub.
+
+[FEATURES.md](FEATURES.md) lists the supported behaviour, [TESTS.md](TESTS.md) maps it to tests and [ARCHITECTURE.md](ARCHITECTURE.md) explains the implementation. `npm run build:doc` renders the PlantUML diagrams.
+
+### Applications
+
+The following services use this image:
  - [mwaeckerlin/wordpress]
- - [mwaeckerln/mailservice]
+ - [mwaeckerlin/mailservice]
 
 
-## Usage in Own Projects
+### Derived images
 
-This is how e.g. the project [mwaeckerlin/wordpress] has been implemented:
+The [mwaeckerlin/wordpress] example uses separate nginx and PHP-FPM images, joined with a database through Compose. Its repository contains the application-specific configuration; the examples below explain how to build another application from the same base images.
 
-An NGINX server Dockerfile is created plus a PHP-FPM Dockerfile, then they are connected and attached to a database in a docker-compose.yaml file. More details on the specific usage see directly in [mwaeckerlin/wordpress], this documentation here is about *development* of *own* services based on these source images.
+[mwaeckerlin/very-base] provides the Alpine build environment, tools and build variables. Build and prepare application files there, then copy the required output into the production runtime. The build image stays out of production.
 
-[mwaeckerlin/very-base] is a heavy weight build image based on Alpine and containing some helpful setups and variable definitions. Never bring it to production. I use it to prepare the software in image layers in the first build steps. Then in the final step, the produced output is copied to the final target in as few steps as possible to avoid unneeded layers and get smaller images.
+#### WordPress nginx
 
+The [mwaeckerlin/wordpress-nginx] example prepares WordPress files in a build stage on [mwaeckerlin/very-base] and copies them into `/app`.
 
-### Wordpress NGINX Server
+The nginx image retains empty PHP files so that nginx can check whether a requested script exists. PHP-FPM holds and executes the actual source; nginx serves the remaining static files.
 
-This is how I built [mwaeckerlin/wordpress-nginx], see there for all details.
+`${ALLOW_USER}` grants the runtime user write access to `wp-content`, where WordPress stores uploads, plugins and themes. The build environment inherits this helper and `${RUN_USER}` from the image family; [mwaeckerlin/scratch] documents them.
 
-First, starting from [mwaeckerlin/very-base] as build environment, copy the latest `wordpress` sources and extract them to `app` (in my images, software is always in `app`).
-
-I remove all PHP files for security. All PHP files must be **present** in NGINX, but they don't need to be available, so I just set them to empty files. This way, NGINX knows that the files exist, even though it has no access to the content. This is additional security.
-
-The user may upload files to `/app/wp-content`, so the definition `${ALLOW_USER}` allows the final user in the container to write the files in `wp-content`. `${ALLOW_USER}` is defined in [mwaeckerlin/scratch], see there for all available definitions. All my projects inherit the non privileged `${RUN_USER}` and some helpful definitions from there.
-
-That's all! Inherit from [mwaeckerlin/nginx] and copy the build targets. All necessary settings, such as `CMD`, `ENV`, `USER`, `WORKDIR` are already defined in that base image.
+The final stage inherits `CMD`, `ENV`, `USER` and `WORKDIR` from [mwaeckerlin/nginx].
 
 ```Dockerfile
 FROM mwaeckerlin/very-base AS wordpress
@@ -129,19 +155,17 @@ COPY --from=wordpress /app /app
 `PHP_FPM_HOST` names the PHP-FPM service of the compose file below; the base image [mwaeckerlin/nginx] defaults to `php-fpm`.
 
 
-### Wordpress PHP-FPM Server
+#### WordPress PHP-FPM
 
-This is how I built [mwaeckerlin/wordpress-php-fpm], see there for all details.
+The [mwaeckerlin/wordpress-php-fpm] example uses the same application layout in `/app`, retaining the PHP source and its dependencies. This keeps nginx's file checks and PHP-FPM's execution paths aligned.
 
-Then, again starting from [mwaeckerlin/very-base] as build environment, I do the exact same steps as above, because the file layout must be exactly the same. All files not needed by PHP are served from NGINX (that's why I can zero the PHP files there, but not here), where all PHP files and their dependencies come from this image. That's how work is split between NGINX and PHP-FPM.
+The runtime user writes to `wp-content` and `wp-secrets`. The latter stores the keys and salts generated when the operator supplies no values through the environment.
 
-Here on the PHP backend, the run-user may not only write to `wp-content`, where external files are uploaded through the web browser, but configuration is written here. That's why I added `wp-secrets` as path to store salts and passwords that are internally created automatically, unless the user optionally specifies them in environment variables.
+[`wp-config.php`](https://github.com/mwaeckerlin/wordpress-php-fpm/blob/master/wp-config.php) reads the application settings from the environment and manages `wp-secrets/wp-secrets.php`. PHP performs this initialisation, so startup needs no shell script. The runtime contains no shell.
 
-To achieve all this and to adapt runtime environment settings from `docker-compose.yaml` into the container, I created a [`wp-config.php`](https://github.com/mwaeckerlin/wordpress-php-fpm/blob/master/wp-config.php) file that reads the environment and uses the given variables or useful defaults at container start and handles the secrets file `wp-secrets/wp-secrets.php`. Therefore I don't need any entrypoint shell script. Since we don't have a shell, we cannot use shell scrips at all. This is an important security feature, since shell scripts in Docker containers are a high risk. An intruder in the container could use them to gain more access.
+On the first run, the application generates missing session and cookie keys and salts. Persist both `wp-secrets` and `wp-content` so they survive container recreation.
 
-The secrets file is created at the very first run of the container. It then creates random default values for session and cookie secrets, as well as random salt for secrets. Therefore you should then store `wp-secrets` as well as `wp-content` in persistent volumes.
-
-Also here, in the final step, I introduce all environment variables, copy the build targets from `/app` and that's it. Everything else, all the security, comes for free thanks to my well designed base images.
+The final stage sets application defaults and copies `/app`; PHP-FPM startup and the runtime user come from the base image.
 
 ```Dockerfile
 FROM mwaeckerlin/very-base AS wordpress
@@ -168,9 +192,9 @@ COPY --from=wordpress /app /app
 
 The image sets no database password and no key or salt: a value in the image is the same in every installation. Without `WORDPRESS_DB_PASSWORD` the database connection fails at once, and `wp-config.php` generates the keys and salts the operator does not set.
 
-### Composing Wordpress
+#### WordPress Compose
 
-Finally everything is glued together in a `docker-compose.yaml` file. You'll find a better, more secure example at [mwaeckerlin/wordpress]. Just here for the basics, without segregated networks:
+Compose connects the nginx and PHP-FPM images with a database. The example below explains the basic pairing. [mwaeckerlin/wordpress] contains the deployment example with separate networks.
 
 The two Dockerfiles explained above correspond to [mwaeckerlin/wordpress-nginx] and [mwaeckerlin/wordpress-php-fpm] here.
 
@@ -199,6 +223,9 @@ services:
     volumes:
       - wp-content:/app/wp-content
       - wp-secrets:/app/wp-secrets
+    networks:
+      - default
+      - db-network
 
   wordpress-db:
     image: mariadb
@@ -222,6 +249,10 @@ volumes:
   wp-content:
   wp-secrets:
   db-data:
+
+networks:
+  default:
+  db-network:
 ```
 
 
@@ -236,8 +267,8 @@ volumes:
 [fpm]: https://php-fpm.org/ "FastCGI Process Manager"
 [php:fpm-alpine]: https://hub.docker.com/_/php "the official PHP image, built by docker-library from php.net"
 [install-php-extensions]: https://github.com/mlocati/docker-php-extension-installer "installs PHP modules with the libraries they need"
-[mwaeckerlin/wordpress]: https://github.com/mwaeckerlin/wordpress "Secure Minimalistc Wordpress"
-[mwaeckerlin/wordpress-nginx]: https://github.com/mwaeckerlin/wordpress-nginx "Secure Minimalistc Wordpress NGINX Server"
-[mwaeckerlin/wordpress-fpm-php]: https://github.com/mwaeckerlin/wordpress-fpm-php "Secure Minimalistc Wordpress FPM-PHP Server"
+[mwaeckerlin/wordpress]: https://github.com/mwaeckerlin/wordpress "WordPress deployment"
+[mwaeckerlin/wordpress-nginx]: https://github.com/mwaeckerlin/wordpress-nginx "WordPress nginx image"
+[mwaeckerlin/wordpress-php-fpm]: https://github.com/mwaeckerlin/wordpress-php-fpm "WordPress PHP-FPM image"
 [mwaeckerlin/allow-write-access]: https://github.com/mwaeckerlin/allow-write-access "Fix Write Access in a Docker Volume"
-[mwaeckerln/mailservice]: https://github.com/mwaeckerlin/mailservice "Postfix Admin in my Mailservice Package"
+[mwaeckerlin/mailservice]: https://github.com/mwaeckerlin/mailservice "Mailservice deployment"

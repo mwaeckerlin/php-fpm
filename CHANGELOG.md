@@ -1,5 +1,15 @@
 # Changelog
 
+- 2026-12-02 **1.2.16**
+    - `npm test` no longer builds the product image before its checks, which build their own private test image; the extra build resolved the parent images again and could build the whole image a second time in the pipeline
+    - `latest` is built on `php:fpm-alpine` again, PHP 8.6: APCu comes from its PECL release, or from the default branch of its source repository where the release does not compile, as 5.1.28 with PHP 8.6
+    - `mwaeckerlin/php-fpm:8.5` is published from `php:8.5-fpm-alpine`, for applications and modules that do not run on PHP 8.6 yet
+    - Each runtime tag has a build tag from the same build, `build`, `8.5-build`, `8.4-build` and `8.3-build`: the PHP stage with the modules of the runtime, `install-php-extensions`, `phpize` and the headers, so a derived image compiles a module with `FROM mwaeckerlin/php-fpm:build` and names no PHP version
+    - `npm test` no longer builds the product image before its checks, which build their own private test images; the extra build resolved the parent images again and could build the whole image a second time in the pipeline
+    - Publication diagrams show the run-specific architecture tags and explain that these staging tags remain in the registry. Runtime tags keep their existing names.
+    - The guide separates runtime settings, PHP versions, module selection and development, and explains the nginx and PHP-FPM pairing.
+    - The WordPress Compose example declares its database network and connects the PHP service to it.
+
 - 2026-11-27 **1.2.15**
     - `latest` is built on PHP 8.5 from `php:8.5-fpm-alpine`: `php:fpm-alpine` moved to PHP 8.6 on 2026-11-19, and apcu 5.1.28, its latest release, does not compile with PHP 8.6, so no image was published since; `latest` goes back to `php:fpm-alpine` once apcu has a release for PHP 8.6
     - The module `gettext` is in the default set, so an image built on this one, such as `mwaeckerlin/lam`, no longer compiles it against another PHP

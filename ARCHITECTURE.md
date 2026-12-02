@@ -78,6 +78,7 @@ nginx serves static files itself and forwards PHP files; the application image a
 ## 4. Solution Strategy
 
 - A multi-stage build compiles the modules against the PHP of the [official PHP build](#ext-php-build) with the [module installer](#ext-module-installer), then copies php-fpm, PHP, the modules and exactly the libraries they link into `mwaeckerlin/scratch`.
+- The build stage is published as the build tag of each runtime tag, so a derived image compiles a module of its own against exactly the PHP of the runtime.
 - `php.ini` and `www.conf` reference environment variables (`${MEMORY_LIMIT}`), which PHP resolves at start; the Dockerfile sets the defaults.
 - Security settings that an application must not change are set with `php_admin_flag` in the pool.
 - Health is checked by PHP itself over FastCGI, because the image has no shell and no HTTP client.
@@ -125,7 +126,7 @@ health --> fpm
 
 | Block | Content |
 | --- | --- |
-| `Dockerfile` | build stage on the [official PHP build](#ext-php-build), final stage on `mwaeckerlin/scratch` |
+| `Dockerfile` | stage `build` on the [official PHP build](#ext-php-build) with the modules, published as the build tag; stage `files` with the configuration and the copy of the runtime files; final stage on `mwaeckerlin/scratch` |
 | `php.ini` | the production defaults of PHP, the limits from the environment, `disable_functions` |
 | `php-fpm.conf`, `www.conf` | the pool on port `9000`, `pm.max_children` from `MAX_CHILDREN`, the locked settings, the ping page |
 | `health.php`, `fastcgi.php` | the health check and the FastCGI client it uses |
@@ -165,6 +166,8 @@ php-fpm starts in the foreground as the unprivileged user and refuses to start a
 
 ## 7. Deployment View
 
+Architecture tags use `<base>-run<run-id>-<architecture>`, with `latest`, `8.3`, `8.4`, `8.5`, `build`, `8.3-build`, `8.4-build` or `8.5-build` as the base and the GitHub run ID as `run-id`. These staging tags remain in the registry after publication; the published runtime tags keep their existing names.
+
 ![Publication](publication.svg)
 
 <details>
@@ -186,15 +189,15 @@ package "mwaeckerlin" {
 }
 workflow --> amd : build, npm test
 workflow --> arm : build, npm test
-amd --> hub : latest-amd64
-arm --> hub : latest-arm64
-hub --> hub : latest, 8.3, 8.4, YYYYMMDD,\nversion, version-YYYYMMDD
+amd --> hub : <base>-run<run-id>-amd64
+arm --> hub : <base>-run<run-id>-arm64
+hub --> hub : latest, 8.3, 8.4, 8.5, build, 8.3-build,\n8.4-build, 8.5-build, YYYYMMDD, version, version-YYYYMMDD
 @enduml
 ```
 
 </details>
 
-A push to `master`, a manual start and the hourly check start the workflow. The hourly check builds only when a parent image or a download changed, or when the image is seven days old. Only when both architectures are green, the deploy job joins them into every tag. The service `php-fpm` builds `latest` with the default `PHP_IMAGE` of the `Dockerfile`, `php:8.5-fpm-alpine` for now. The services `php-fpm-8.3` and `php-fpm-8.4` of `docker-compose.yml` build the same `Dockerfile` with `PHP_IMAGE` `php:8.3-fpm-alpine` and `php:8.4-fpm-alpine`, start no container, and the same run publishes them as `8.3` and `8.4`, for applications that do not run on PHP 8.5 yet.
+A push to `master`, a manual start and the hourly check start the workflow. The hourly check builds only when a parent image or a download changed, or when the image is seven days old. Only when both architectures are green, the deploy job joins them into every tag. The service `php-fpm` builds `latest` with the default `PHP_IMAGE` of the `Dockerfile`, `php:fpm-alpine`. The services `php-fpm-8.3`, `php-fpm-8.4` and `php-fpm-8.5` of `docker-compose.yml` build the same `Dockerfile` with `PHP_IMAGE` `php:8.3-fpm-alpine`, `php:8.4-fpm-alpine` and `php:8.5-fpm-alpine`, start no container, and the same run publishes them as `8.3`, `8.4` and `8.5`, for applications that do not run on the newest PHP yet. The services `php-fpm-build`, `php-fpm-8.3-build`, `php-fpm-8.4-build` and `php-fpm-8.5-build` build the stage `build` of the same four builds, and the same run publishes them as `build`, `8.3-build`, `8.4-build` and `8.5-build`.
 
 ## 8. Cross-cutting Concepts
 
@@ -211,7 +214,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 
 ### 8.3 Testing
 
-`npm test` runs the docs contract, the compose contract, the image contract, the config contract, the module contract and the end-to-end suite. The end-to-end suite builds the image of the run, derives an application image and an nginx image from it with the test application, and measures the pairing over HTTP. Every test is listed in [TESTS.md](TESTS.md).
+`npm test` runs the docs contract, the compose contract, the image contract, the config contract, the module contract, the build contract and the end-to-end suite. The build contract compiles a module in each build tag and loads it in the runtime of the same branch. The end-to-end suite builds the image of the run, derives an application image and an nginx image from it with the test application, and measures the pairing over HTTP. Every test is listed in [TESTS.md](TESTS.md).
 
 ## 9. Architecture Decisions
 
@@ -221,6 +224,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 | 9.2 | Limits as environment variables | An operator sets them at start; no configuration file has to be mounted |
 | 9.3 | Shell functions reported as disabled | The image has no shell; an application that checks `function_exists()` takes its own way |
 | 9.4 | Health check in PHP over FastCGI | The image has neither a shell nor an HTTP client |
+| 9.5 | The build stage published as a build tag of its own | A module compiled for another PHP than the runtime's does not load; a derived image that compiled in an official PHP image had to name the PHP branch of the runtime and follow it by hand |
 
 ## 10. Quality Requirements
 
@@ -228,6 +232,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 | --- | --- |
 | No shell, no busybox, no perl | `tests/image-contract.sh` |
 | Every default module loads in php-fpm and the CLI | `tests/module-contract.sh` |
+| A module compiled in a build tag loads in its runtime | `tests/build-contract.sh` |
 | Locked settings and limits as documented | `tests/config-contract.sh` |
 | Pairing with nginx works without configuration | `tests/e2e/` |
 
@@ -238,7 +243,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 | The build stage uses an image from outside the family | The family rule names `mwaeckerlin/…` for build stages; the [official PHP build](#ext-php-build) is used for the speed of PHP security releases |
 | A module needs files besides its libraries | The `tar` command of the Dockerfile has to name them, as for ImageMagick and ICU |
 | The [module installer](#ext-module-installer) or pecl.php.net does not answer | The build repeats the installation up to ten times |
-| A module of the default set has no release for the newest PHP | `latest` stays on the last PHP branch on which every module compiles; today `php:8.5-fpm-alpine`, because apcu 5.1.28 does not compile with PHP 8.6, and the switch back to `php:fpm-alpine` waits for an apcu release ([TODO.md](TODO.md)) |
+| A module of the default set has no release for the newest PHP | The build of `latest` fails and no image is published until the module compiles; for APCu the build takes the default branch of its source repository where the release does not compile, so `latest` then runs APCu code that has no release yet |
 
 ## 12. Glossary
 
@@ -246,7 +251,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 
 | Logical designation | Description | Supplier |
 | --- | --- | --- |
-| <a id="ext-php-build"></a>Official PHP build | The PHP images `php:8.5-fpm-alpine` for `latest`, `php:8.4-fpm-alpine` and `php:8.3-fpm-alpine`, built from the releases of php.net; `latest` returns to `php:fpm-alpine` once apcu has a release for PHP 8.6 | Docker Official Images |
+| <a id="ext-php-build"></a>Official PHP build | The PHP images `php:fpm-alpine` for `latest`, `php:8.5-fpm-alpine`, `php:8.4-fpm-alpine` and `php:8.3-fpm-alpine`, built from the releases of php.net | Docker Official Images |
 | <a id="ext-module-installer"></a>Module installer | `install-php-extensions`, compiles PHP modules with their libraries | Michele Locati, open source |
 | <a id="ext-registry"></a>Image registry | Stores and serves the published images | Docker Hub, Docker Inc. |
 | <a id="ext-build-service"></a>Build service | Runs the workflow on native amd64 and arm64 runners | GitHub Actions, GitHub |

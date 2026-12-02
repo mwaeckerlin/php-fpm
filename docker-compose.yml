@@ -1,14 +1,15 @@
 services:
   php-fpm:
     image: mwaeckerlin/php-fpm
-    build: .
+    build: &build
+      context: .
 
   # the same image on the older PHP branches that still get security fixes,
   # for applications that do not run on the current PHP yet; no container is
   # started from these
   php-fpm-8.3:
     image: mwaeckerlin/php-fpm:8.3
-    build:
+    build: &build-8_3
       context: .
       args:
         PHP_IMAGE: php:8.3-fpm-alpine
@@ -16,10 +17,48 @@ services:
 
   php-fpm-8.4:
     image: mwaeckerlin/php-fpm:8.4
-    build:
+    build: &build-8_4
       context: .
       args:
         PHP_IMAGE: php:8.4-fpm-alpine
+    scale: 0
+
+  php-fpm-8.5:
+    image: mwaeckerlin/php-fpm:8.5
+    build: &build-8_5
+      context: .
+      args:
+        PHP_IMAGE: php:8.5-fpm-alpine
+    scale: 0
+
+  # the build stage of each image above, for images built on this one that
+  # compile a PHP module of their own; no container is started from these
+  php-fpm-build:
+    image: mwaeckerlin/php-fpm:build
+    build:
+      <<: *build
+      target: build
+    scale: 0
+
+  php-fpm-8.3-build:
+    image: mwaeckerlin/php-fpm:8.3-build
+    build:
+      <<: *build-8_3
+      target: build
+    scale: 0
+
+  php-fpm-8.4-build:
+    image: mwaeckerlin/php-fpm:8.4-build
+    build:
+      <<: *build-8_4
+      target: build
+    scale: 0
+
+  php-fpm-8.5-build:
+    image: mwaeckerlin/php-fpm:8.5-build
+    build:
+      <<: *build-8_5
+      target: build
     scale: 0
 
   # the example: images derived from this one and from mwaeckerlin/nginx, both

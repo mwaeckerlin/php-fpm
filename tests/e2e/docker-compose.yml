@@ -10,18 +10,130 @@
 # prebuilt image (a locally built one takes precedence over the hub version),
 # with the same files, so nginx's try_files finds the PHP scripts and php-fpm
 # executes them.
-# distinct project name: both this and the nginx e2e stack live in a
-# directory called e2e — without an explicit name they would collide
-name: php-fpm-e2e
+# The project name and the image tags of the three `base` services come from
+# tests/run-e2e.sh and tests/image-check.sh (one per checkout), so this stack and
+# the nginx e2e stack never collide; the machine queue attributes the containers,
+# the volumes and the network to the run that started them, and the runner
+# removes only a stack whose resources carry its owner.
+x-labels: &labels
+  claude.machine-run: ${PACTA_LOCK_HOLDER_MACHINE:-}
+  php-fpm.e2e-owner: ${E2E_OWNER:?run the stack through tests/run-e2e.sh}
 
 services:
 
   base:
-    image: mwaeckerlin/php-fpm
+    labels: *labels
+    image: ${E2E_IMAGE:?run the stack through tests/run-e2e.sh}
     build:
       context: ../..
 
+  # the images of the older PHP branches, built for tests/image-check.sh and
+  # started by nobody
+  base-php83:
+    labels: *labels
+    image: ${E2E_IMAGE_83:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build: &build-8_3
+      context: ../..
+      args:
+        PHP_IMAGE: php:8.3-fpm-alpine
+
+  base-php84:
+    labels: *labels
+    image: ${E2E_IMAGE_84:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build: &build-8_4
+      context: ../..
+      args:
+        PHP_IMAGE: php:8.4-fpm-alpine
+
+  base-php85:
+    labels: *labels
+    image: ${E2E_IMAGE_85:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build: &build-8_5
+      context: ../..
+      args:
+        PHP_IMAGE: php:8.5-fpm-alpine
+
+  # the build stages published as mwaeckerlin/php-fpm:build, 8.3-build,
+  # 8.4-build and 8.5-build, and from each an image built on the runtime of the same branch
+  # that adds a module compiled in the build stage, as the README shows it;
+  # built for tests/image-check.sh and started by nobody
+  base-build:
+    labels: *labels
+    image: ${E2E_IMAGE_BUILD:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      context: ../..
+      target: build
+
+  base-build-php83:
+    labels: *labels
+    image: ${E2E_IMAGE_BUILD_83:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      <<: *build-8_3
+      target: build
+
+  base-build-php84:
+    labels: *labels
+    image: ${E2E_IMAGE_BUILD_84:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      <<: *build-8_4
+      target: build
+
+  base-build-php85:
+    labels: *labels
+    image: ${E2E_IMAGE_BUILD_85:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      <<: *build-8_5
+      target: build
+
+  module:
+    labels: *labels
+    image: ${E2E_IMAGE_MODULE:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      context: module
+      additional_contexts:
+        mwaeckerlin/php-fpm:build: service:base-build
+        mwaeckerlin/php-fpm: service:base
+
+  module-php83:
+    labels: *labels
+    image: ${E2E_IMAGE_MODULE_83:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      context: module
+      additional_contexts:
+        mwaeckerlin/php-fpm:build: service:base-build-php83
+        mwaeckerlin/php-fpm: service:base-php83
+
+  module-php84:
+    labels: *labels
+    image: ${E2E_IMAGE_MODULE_84:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      context: module
+      additional_contexts:
+        mwaeckerlin/php-fpm:build: service:base-build-php84
+        mwaeckerlin/php-fpm: service:base-php84
+
+  module-php85:
+    labels: *labels
+    image: ${E2E_IMAGE_MODULE_85:?run the stack through tests/run-e2e.sh}
+    profiles: [build]
+    build:
+      context: module
+      additional_contexts:
+        mwaeckerlin/php-fpm:build: service:base-build-php85
+        mwaeckerlin/php-fpm: service:base-php85
+
   php-fpm:
+    labels: *labels
     build:
       context: apps/php
       dockerfile_inline: |
@@ -31,6 +143,7 @@ services:
         mwaeckerlin/php-fpm: service:base
 
   nginx:
+    labels: *labels
     build:
       context: apps/php
       dockerfile_inline: |
@@ -40,6 +153,7 @@ services:
       - php-fpm
 
   test-runner:
+    labels: *labels
     build:
       context: .
     depends_on:
@@ -47,3 +161,8 @@ services:
     environment:
       PHP_URL: http://nginx:8080
     command: ["pytest", "-v", "--tb=short"]
+
+# the default network carries the owner label too
+networks:
+  default:
+    labels: *labels
