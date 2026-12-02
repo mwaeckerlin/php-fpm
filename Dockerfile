@@ -18,9 +18,17 @@ RUN case " ${PHP_MODULES} " in *" apcu "*) unset PHP_MODULES \
         && curl -fsSL https://codeload.github.com/krakjoe/apcu/tar.gz/master | tar xz -C /tmp/apcu --strip-components=1 \
         && docker-php-ext-install /tmp/apcu && rm -rf /tmp/apcu && exit 0; \
         sleep 90; done; exit 1 ;; esac
-# pecl.php.net times out under load; install-php-extensions skips an APCu that is already there
-RUN modules="${PHP_MODULES}" && unset PHP_MODULES \
-    && for attempt in 1 2 3 4 5 6 7 8 9 10; do install-php-extensions ${modules} && exit 0; sleep 90; done; exit 1
+# module=repository@branch: a module whose PECL release does not compile with the PHP of the image
+# (PHP 8.6: XtOffsetOf, fixed in Imagick/imagick b580a70) comes from that branch
+ARG PHP_MODULE_SOURCES="imagick=Imagick/imagick@master redis=phpredis/phpredis@develop"
+# pecl.php.net times out under load; install-php-extensions skips a module that is already there
+RUN modules="${PHP_MODULES}" sources="${PHP_MODULE_SOURCES}" && unset PHP_MODULES PHP_MODULE_SOURCES \
+    && for attempt in 1 2 3 4 5 6 7 8 9 10; do \
+        for source in ${sources}; do \
+            case " ${modules} " in *" ${source%%=*} "*) \
+                install-php-extensions "${source%%=*}" || install-php-extensions "${source#*=}" || { sleep 90; continue 2; } ;; esac; \
+        done; \
+        install-php-extensions ${modules} && exit 0; sleep 90; done; exit 1
 RUN case " $PHP_MODULES " in *" imagick "*) apk add --no-cache imagemagick-svg librsvg ;; esac
 
 FROM build AS files
