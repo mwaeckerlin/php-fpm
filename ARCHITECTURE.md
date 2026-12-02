@@ -243,7 +243,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 | The build stage uses an image from outside the family | The family rule names `mwaeckerlin/…` for build stages; the [official PHP build](#ext-php-build) is used for the speed of PHP security releases |
 | A module needs files besides its libraries | The `tar` command of the Dockerfile has to name them, as for ImageMagick and ICU |
 | The [module installer](#ext-module-installer) or pecl.php.net does not answer | The build repeats the installation up to ten times |
-| A module of the default set has no release for the newest PHP | The build of `latest` fails and no image is published until the module compiles; for APCu and the modules of `PHP_MODULE_SOURCES` the build takes the default branch of their source repository where the release does not compile, so `latest` then runs module code that has no release yet |
+| A module of the default set has no release for the newest PHP | The build of `latest` fails and no image is published until the module compiles; for the modules of `PHP_MODULE_SOURCES`, APCu, imagick and redis, the build takes the default branch of their source repository where the release does not compile, so `latest` then runs module code that has no release yet |
 
 ## 12. Glossary
 

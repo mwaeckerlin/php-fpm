@@ -8,25 +8,25 @@ RUN apk upgrade --no-cache --purge --clean-protected
 ARG PHP_MODULES="apcu bcmath bz2 exif gd gettext gmp imagick intl ldap mysqli pcntl pdo_mysql redis sysvsem zip"
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions \
     /usr/local/bin/install-php-extensions
-# PHP's Makefile has a variable PHP_MODULES of its own.
-# APCu from its default branch where its release does not compile (PHP 8.6, krakjoe/apcu#634);
-# pecl refuses the version 5.1.29-dev of that branch, so PHP's own installer builds it from the source
-RUN case " ${PHP_MODULES} " in *" apcu "*) unset PHP_MODULES \
-    && for attempt in 1 2 3 4 5 6 7 8 9 10; do \
-        install-php-extensions apcu && exit 0; \
-        rm -rf /tmp/apcu && mkdir /tmp/apcu \
-        && curl -fsSL https://codeload.github.com/krakjoe/apcu/tar.gz/master | tar xz -C /tmp/apcu --strip-components=1 \
-        && docker-php-ext-install /tmp/apcu && rm -rf /tmp/apcu && exit 0; \
-        sleep 90; done; exit 1 ;; esac
-# module=repository@branch: a module whose PECL release does not compile with the PHP of the image
-# (PHP 8.6: XtOffsetOf, fixed in Imagick/imagick b580a70) comes from that branch
-ARG PHP_MODULE_SOURCES="imagick=Imagick/imagick@master redis=phpredis/phpredis@develop"
-# pecl.php.net times out under load; install-php-extensions skips a module that is already there
+# module=repository@branch[:configure-option]: a module whose PECL release does not compile with the
+# PHP of the image (PHP 8.6) comes from that branch, through install-php-extensions, or, where pecl
+# refuses the branch (a -dev version, a submodule the GitHub archive lacks), through docker-php-ext-install
+ARG PHP_MODULE_SOURCES="apcu=krakjoe/apcu@master imagick=Imagick/imagick@master redis=phpredis/phpredis@develop:--enable-redis"
+# PHP's Makefile has a variable PHP_MODULES of its own; pecl.php.net times out under load;
+# install-php-extensions skips a module that is already there
 RUN modules="${PHP_MODULES}" sources="${PHP_MODULE_SOURCES}" && unset PHP_MODULES PHP_MODULE_SOURCES \
     && for attempt in 1 2 3 4 5 6 7 8 9 10; do \
-        for source in ${sources}; do \
-            case " ${modules} " in *" ${source%%=*} "*) \
-                install-php-extensions "${source%%=*}" || install-php-extensions "${source#*=}" || { sleep 90; continue 2; } ;; esac; \
+        for entry in ${sources}; do \
+            name="${entry%%=*}" source="${entry#*=}" options="" \
+            && case "${source}" in *:*) options="${source#*:}" source="${source%%:*}" ;; esac \
+            && case " ${modules} " in *" ${name} "*) \
+                install-php-extensions "${name}" \
+                || install-php-extensions "${source}" \
+                || { rm -rf "/tmp/${name}" && mkdir "/tmp/${name}" \
+                     && curl -fsSL "https://codeload.github.com/${source%@*}/tar.gz/${source##*@}" | tar xz -C "/tmp/${name}" --strip-components=1 \
+                     && docker-php-ext-configure "/tmp/${name}" ${options} \
+                     && docker-php-ext-install "/tmp/${name}" && rm -rf "/tmp/${name}"; } \
+                || { sleep 90; continue 2; } ;; esac; \
         done; \
         install-php-extensions ${modules} && exit 0; sleep 90; done; exit 1
 RUN case " $PHP_MODULES " in *" imagick "*) apk add --no-cache imagemagick-svg librsvg ;; esac

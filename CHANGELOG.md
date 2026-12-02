@@ -1,7 +1,10 @@
 # Changelog
 
+- 2026-12-02 **1.2.18**
+    - The image is published on PHP 8.6: the PECL release of redis does not compile with PHP 8.6 either, and pecl refuses its default branch, whose archive lacks the submodule `liblzf`, so the build compiles that branch with `docker-php-ext-install`, as for APCu; APCu, imagick and redis all stand in `PHP_MODULE_SOURCES`, with a configure option after a colon
+
 - 2026-12-02 **1.2.17**
-    - The image is published on PHP 8.6: the PECL release of imagick does not compile with PHP 8.6 either and stopped the build of 1.2.16, so imagick and redis come from the default branch of their source repositories where their release does not compile, like APCu; the build argument `PHP_MODULE_SOURCES` names these sources
+    - The PECL release of imagick does not compile with PHP 8.6 either and stopped the build of 1.2.16, so imagick and redis come from the default branch of their source repositories where their release does not compile, like APCu; the build argument `PHP_MODULE_SOURCES` names these sources
 
 - 2026-12-02 **1.2.16**
     - `npm test` no longer builds the product image before its checks, which build their own private test image; the extra build resolved the parent images again and could build the whole image a second time in the pipeline
