@@ -5,7 +5,7 @@ ARG PHP_IMAGE=php:fpm-alpine
 FROM ${PHP_IMAGE} AS build
 RUN apk upgrade --no-cache --purge --clean-protected
 # PHP modules, override at build time to reduce / extend.
-ARG PHP_MODULES="apcu bcmath bz2 exif gd gettext gmp imagick intl ldap mysqli pcntl pdo_mysql redis sysvsem zip"
+ARG PHP_MODULES="apcu bcmath bz2 exif gd gettext gmp imagick intl ldap mbstring mysqli pcntl pdo_mysql redis sysvsem zip"
 ADD --chmod=0755 https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions \
     /usr/local/bin/install-php-extensions
 # module=repository@branch[:configure-option]: a module whose PECL release does not compile with the

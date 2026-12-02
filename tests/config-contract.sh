@@ -175,7 +175,7 @@ else
         _fail "${IMAGE}_shell_functions_disabled_in_cli_proc_open_kept" "$(echo ${CLI})"
     fi
 
-    # include_path is the compiled default of the official image, where PEAR lies
+    # include_path names /usr/local/lib/php, where PEAR lies, on every PHP branch
     if grep -q '^include_path => \.:/usr/local/lib/php => ' <<<"${INFO}"; then
         _pass "${IMAGE}_include_path_default_in_php_fpm"
     else

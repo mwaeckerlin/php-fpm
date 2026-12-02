@@ -209,7 +209,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 
 - `display_errors`, `display_startup_errors`, `session.upload_progress.enabled` and `fatal_error_backtraces` are locked off with `php_admin_flag`; PHP 8.3 and 8.4 have no `fatal_error_backtraces`, and their pool does not name it.
 - `exec`, `shell_exec`, `system` and `passthru` are disabled; `proc_open` stays.
-- The include path is the default of the official PHP build, `.:/usr/local/lib/php`.
+- The include path is `.:/usr/local/lib/php`, where PEAR lies; `php.ini` sets it, because the official PHP build compiles it in up to PHP 8.5 only.
 - The example stack publishes nginx on every address of the host unless `BIND_ADDRESS` names one.
 
 ### 8.3 Testing

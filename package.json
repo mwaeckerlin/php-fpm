@@ -1,6 +1,6 @@
 {
   "name": "@mwaeckerlin/php-fpm",
-  "version": "1.2.18",
+  "version": "1.2.19",
   "scripts": {
     "build": "docker compose build",
     "build:doc": "plantuml -tsvg ARCHITECTURE.md",
