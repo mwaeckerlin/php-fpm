@@ -1,5 +1,9 @@
 # Changelog
 
+- 2026-12-23 **1.2.20**
+    - `require 'PEAR.php'` works on PHP 8.6 again, and the build tag `build` carries `pecl` again: pear.php.net serves an empty PEAR installer, so the build installs PEAR from the source repository of that installer; from 2026-12-17 on no image was published
+    - redis on PHP 8.3, 8.4 and 8.5 comes from its PECL release again, with lzf, zstd and lz4 compression: redis 6.4.0 asks a configure question that `install-php-extensions` answers only for the release PECL names as stable, so the build installs that release
+
 - 2026-12-02 **1.2.19**
     - `require 'PEAR.php'` works on PHP 8.6 too: the official image builds PHP 8.6 without PEAR and its include path is only `.`, so `php.ini` sets `.:/usr/local/lib/php`, where `install-php-extensions` puts PEAR; on PHP 8.3 to 8.5 this is the default it replaces
     - The module `mbstring` is in the default set: the official image compiles it in up to PHP 8.5 only, so PHP 8.6 would have lost it

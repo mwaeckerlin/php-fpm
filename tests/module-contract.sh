@@ -3,7 +3,8 @@
 # tests/expected-modules.txt.
 #
 # With a PHP branch such as 8.4, it also checks that php-fpm and the PHP CLI
-# run exactly that branch, which the tag of the image promises.
+# run exactly that branch, which the tag of the image promises, and that redis
+# comes from its PECL release.
 #
 # Usage: tests/module-contract.sh IMAGE [PHP_BRANCH]
 
@@ -73,6 +74,20 @@ for binary in /usr/sbin/php-fpm /usr/bin/php; do
         fi
     fi
 done
+
+# the PECL release of redis compiles on the older PHP branches, and install-php-extensions builds it with lzf, zstd
+# and lz4; the default branch, the fallback where the release does not compile, comes without them
+if [[ -n "${BRANCH}" ]]; then
+    name="redis_from_its_release"
+    if ! info=$(docker run --rm --pull=never "${LABELS[@]}" --entrypoint /usr/bin/php "${IMAGE}" --ri redis 2>&1); then
+        _fail "${name}" "php --ri redis failed, its output does not count: ${info}"
+    elif compression=$(grep '^Available compression =>' <<< "${info}") \
+        && grep -qw lzf <<< "${compression}" && grep -qw zstd <<< "${compression}" && grep -qw lz4 <<< "${compression}"; then
+        _pass "${name} (${BRANCH})"
+    else
+        _fail "${name}" "$(grep -e '^Redis Version' -e '^Available compression' <<< "${info}" | tr '\n' ' ')"
+    fi
+fi
 
 echo ""
 echo "==> Module contract results: ${PASS} passed, ${FAIL} failed"

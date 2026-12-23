@@ -21,7 +21,8 @@ pytest runs against the real compose stack.
 ## Image contract
 
 - **F1** `tests/module-contract.sh` › modules_of_php-fpm, modules_of_php — php-fpm and the PHP CLI load every module of `tests/expected-modules.txt`, the modules of the image built on `php:*-fpm-alpine`; a module marked `@8.5` there, such as `lexbor` and `uri`, is expected from PHP 8.5 on.
-- **F1** `tests/config-contract.sh` › include_path_default_in_php_fpm, include_path_finds_pear_in_cli — `php-fpm -i` reports the include path `.:/usr/local/lib/php`, and the PHP CLI resolves `PEAR.php` to `/usr/local/lib/php/PEAR.php`.
+- **F1** `tests/config-contract.sh` › include_path_default_in_php_fpm, include_path_finds_pear_in_cli — `php-fpm -i` reports the include path `.:/usr/local/lib/php`, and the PHP CLI resolves `PEAR.php` to `/usr/local/lib/php/PEAR.php` (regression: pear.php.net served an empty PEAR installer, and PHP 8.6 lost PEAR; BUGS.md B5).
+- **F1** `tests/module-contract.sh` › redis_from_its_release — on `mwaeckerlin/php-fpm:8.3`, `8.4` and `8.5`, where the PECL release of redis compiles, `php --ri redis` reports the compression `lzf, zstd, lz4` of that release, which the default branch of phpredis lacks (regression: redis 6.4.0 got a configure answer meant for another question and the build fell back to the default branch; BUGS.md B6).
 - **F1** `tests/config-contract.sh` › module_imagick — the conditional imagick install step really ran.
 - **F3** `tests/config-contract.sh` › display_errors_off, display_startup_errors_off — errors are never displayed to clients.
 - **F5** `tests/config-contract.sh` › fatal_error_backtraces_locked — the pool locks `fatal_error_backtraces` off with `php_admin_flag`.
@@ -35,6 +36,7 @@ pytest runs against the real compose stack.
 - **F11** `tests/module-contract.sh` › php_branch_of_php-fpm, php_branch_of_php: php-fpm and the PHP CLI of `mwaeckerlin/php-fpm:8.3` report PHP 8.3, those of `mwaeckerlin/php-fpm:8.4` PHP 8.4, those of `mwaeckerlin/php-fpm:8.5` PHP 8.5.
 - **F1** `tests/module-contract.sh` › modules_of_php-fpm, modules_of_php: `mwaeckerlin/php-fpm`, built on `php:fpm-alpine`, loads `apcu`, `imagick`, `redis` and `gettext` (regression: `php:fpm-alpine` moved to PHP 8.6, the releases of apcu 5.1.28 and imagick did not compile, and no image was published from 2026-11-19 on; BUGS.md B2).
 - **F13** `tests/build-contract.sh` › module_from_the_build_stage_loads_in_php-fpm, module_from_the_build_stage_loads_in_php, module_from_the_build_stage_works — `tests/e2e/module/Dockerfile`, the recipe of the README, compiles `xsl` in the build stage and copies it with its configuration and libraries into the runtime; php-fpm and the PHP CLI list `xsl` and report no warning at start, and the CLI transforms a document with it. Run by `tests/image-check.sh config` for `latest`, `8.3`, `8.4` and `8.5`; a build stage of another PHP branch than the runtime turns it red.
+- **F13** `tests/build-contract.sh` › pear_and_pecl_in_the_build_stage — the build tags `build`, `8.3-build`, `8.4-build` and `8.5-build` carry `/usr/local/lib/php/PEAR.php` and an executable `/usr/local/bin/pecl`, which `install-php-extensions` needs for a PECL module (regression: the build tag of PHP 8.6 lost PEAR and `pecl`; BUGS.md B5).
 - **F11** `tests/config-contract.sh` › fatal_error_backtraces_locked, pool_settings_known: from PHP 8.5 on the pool locks `fatal_error_backtraces` off, on PHP 8.3 and 8.4 the setting does not exist and the pool does not name it; the start log of php-fpm carries no «Unable to set».
 
 ## Compose contract

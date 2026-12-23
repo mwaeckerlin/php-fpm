@@ -7,14 +7,18 @@
 # and libraries into the runtime. php-fpm and the PHP CLI must list xsl, start
 # without a warning, and the CLI must transform a document with it.
 #
-# Usage: tests/build-contract.sh IMAGE
+# BUILD_IMAGE is the build stage itself, where install-php-extensions compiles
+# a PECL module with pecl: it must carry PEAR and pecl.
+#
+# Usage: tests/build-contract.sh IMAGE BUILD_IMAGE
 
 set -uo pipefail
 # the labels of every container this contract starts: the run of the machine queue and the checkout
 OWNER="${E2E_OWNER:-$(printf '%s' "$(dirname "$(dirname "$(realpath "$0")")")" | sha256sum | cut -c1-8)}"
 LABELS=(--label "claude.machine-run=${PACTA_LOCK_HOLDER_MACHINE:-}" --label "php-fpm.e2e-owner=${OWNER}")
 
-IMAGE="${1:?usage: tests/build-contract.sh IMAGE}"
+IMAGE="${1:?usage: tests/build-contract.sh IMAGE BUILD_IMAGE}"
+BUILD_IMAGE="${2:?usage: tests/build-contract.sh IMAGE BUILD_IMAGE}"
 PASS=0
 FAIL=0
 declare -a FAILED_NAMES
@@ -22,7 +26,18 @@ declare -a FAILED_NAMES
 _pass() { PASS=$((PASS + 1)); echo "  PASS  $1"; }
 _fail() { FAIL=$((FAIL + 1)); FAILED_NAMES+=("$1"); echo "  FAIL  $1: $2"; }
 
-echo "==> Build contract: ${IMAGE}"
+echo "==> Build contract: ${IMAGE}, ${BUILD_IMAGE}"
+
+# the official image ships PEAR up to PHP 8.5 only, so the build stage installs it where it is missing
+name="pear_and_pecl_in_the_build_stage"
+script='echo is_file("/usr/local/lib/php/PEAR.php") ? "PEAR" : "no PEAR", " ", is_executable("/usr/local/bin/pecl") ? "pecl" : "no pecl";'
+if ! output=$(docker run --rm --pull=never "${LABELS[@]}" --user www-data --entrypoint /usr/local/bin/php "${BUILD_IMAGE}" -r "${script}" 2>&1); then
+    _fail "${name}" "php failed in the build stage, its output does not count: ${output}"
+elif [[ "${output}" == "PEAR pecl" ]]; then
+    _pass "${name}"
+else
+    _fail "${name}" "expected «PEAR pecl», got: ${output}"
+fi
 
 for binary in /usr/sbin/php-fpm /usr/bin/php; do
     name="module_from_the_build_stage_loads_in_$(basename "${binary}")"

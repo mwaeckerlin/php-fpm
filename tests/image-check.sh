@@ -64,19 +64,19 @@ if [[ ${STATUS} -eq 0 ]]; then
         bash tests/image-contract.sh "${E2E_IMAGE}" "${E2E_IMAGE_83}" "${E2E_IMAGE_84}" "${E2E_IMAGE_85}"
         STATUS=$?
     else
-        bash tests/config-contract.sh "${E2E_IMAGE}" \
-            && bash tests/module-contract.sh "${E2E_IMAGE}" \
-            && bash tests/build-contract.sh "${E2E_IMAGE_MODULE}" \
-            && bash tests/config-contract.sh "${E2E_IMAGE_83}" \
-            && bash tests/module-contract.sh "${E2E_IMAGE_83}" 8.3 \
-            && bash tests/build-contract.sh "${E2E_IMAGE_MODULE_83}" \
-            && bash tests/config-contract.sh "${E2E_IMAGE_84}" \
-            && bash tests/module-contract.sh "${E2E_IMAGE_84}" 8.4 \
-            && bash tests/build-contract.sh "${E2E_IMAGE_MODULE_84}" \
-            && bash tests/config-contract.sh "${E2E_IMAGE_85}" \
-            && bash tests/module-contract.sh "${E2E_IMAGE_85}" 8.5 \
-            && bash tests/build-contract.sh "${E2E_IMAGE_MODULE_85}"
-        STATUS=$?
+        # every contract runs, also after a red one, and any red one fails the check
+        bash tests/config-contract.sh "${E2E_IMAGE}" || STATUS=1
+        bash tests/module-contract.sh "${E2E_IMAGE}" || STATUS=1
+        bash tests/build-contract.sh "${E2E_IMAGE_MODULE}" "${E2E_IMAGE_BUILD}" || STATUS=1
+        bash tests/config-contract.sh "${E2E_IMAGE_83}" || STATUS=1
+        bash tests/module-contract.sh "${E2E_IMAGE_83}" 8.3 || STATUS=1
+        bash tests/build-contract.sh "${E2E_IMAGE_MODULE_83}" "${E2E_IMAGE_BUILD_83}" || STATUS=1
+        bash tests/config-contract.sh "${E2E_IMAGE_84}" || STATUS=1
+        bash tests/module-contract.sh "${E2E_IMAGE_84}" 8.4 || STATUS=1
+        bash tests/build-contract.sh "${E2E_IMAGE_MODULE_84}" "${E2E_IMAGE_BUILD_84}" || STATUS=1
+        bash tests/config-contract.sh "${E2E_IMAGE_85}" || STATUS=1
+        bash tests/module-contract.sh "${E2E_IMAGE_85}" 8.5 || STATUS=1
+        bash tests/build-contract.sh "${E2E_IMAGE_MODULE_85}" "${E2E_IMAGE_BUILD_85}" || STATUS=1
     fi
 fi
 exit "${STATUS}"

@@ -112,8 +112,12 @@ package "Docker Official Images" {
 package "Michele Locati" {
   component "[[#ext-module-installer Module installer]]" as installer
 }
+package "PEAR project" {
+  component "[[#ext-pear-installer PEAR installer]]" as pear
+}
 php --> modules
 installer --> modules
+pear --> modules
 modules --> copy
 copy --> fpm
 scratch --> fpm : final stage
@@ -126,7 +130,7 @@ health --> fpm
 
 | Block | Content |
 | --- | --- |
-| `Dockerfile` | stage `build` on the [official PHP build](#ext-php-build) with the modules, published as the build tag; stage `files` with the configuration and the copy of the runtime files; final stage on `mwaeckerlin/scratch` |
+| `Dockerfile` | stage `build` on the [official PHP build](#ext-php-build) with PEAR from the [PEAR installer](#ext-pear-installer), where the official build lacks it, and the modules, published as the build tag; stage `files` with the configuration and the copy of the runtime files; final stage on `mwaeckerlin/scratch` |
 | `php.ini` | the production defaults of PHP, the limits from the environment, `disable_functions` |
 | `php-fpm.conf`, `www.conf` | the pool on port `9000`, `pm.max_children` from `MAX_CHILDREN`, the locked settings, the ping page |
 | `health.php`, `fastcgi.php` | the health check and the FastCGI client it uses |
@@ -243,6 +247,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 | The build stage uses an image from outside the family | The family rule names `mwaeckerlin/…` for build stages; the [official PHP build](#ext-php-build) is used for the speed of PHP security releases |
 | A module needs files besides its libraries | The `tar` command of the Dockerfile has to name them, as for ImageMagick and ICU |
 | The [module installer](#ext-module-installer) or pecl.php.net does not answer | The build repeats the installation up to ten times |
+| raw.githubusercontent.com does not deliver the [PEAR installer](#ext-pear-installer), or delivers an empty file or no phar | Only the build of a PHP branch whose official build lacks PEAR, PHP 8.6 today, downloads the installer; it retries until it receives a phar, with waits that double from 5 seconds to at most 5 minutes, so that build waits and the builds of PHP 8.3 to 8.5 are not affected |
 | A module of the default set has no release for the newest PHP | The build of `latest` fails and no image is published until the module compiles; for the modules of `PHP_MODULE_SOURCES`, APCu, imagick and redis, the build takes the default branch of their source repository where the release does not compile, so `latest` then runs module code that has no release yet |
 
 ## 12. Glossary
@@ -253,6 +258,7 @@ The limits are environment variables with the defaults of the Dockerfile; [READM
 | --- | --- | --- |
 | <a id="ext-php-build"></a>Official PHP build | The PHP images `php:fpm-alpine` for `latest`, `php:8.5-fpm-alpine`, `php:8.4-fpm-alpine` and `php:8.3-fpm-alpine`, built from the releases of php.net | Docker Official Images |
 | <a id="ext-module-installer"></a>Module installer | `install-php-extensions`, compiles PHP modules with their libraries | Michele Locati, open source |
+| <a id="ext-pear-installer"></a>PEAR installer | `install-pear-nozlib.phar` of the repository `pear/pearweb_phars`, installs PEAR and `pecl` where the official PHP build lacks them | PEAR project, open source |
 | <a id="ext-registry"></a>Image registry | Stores and serves the published images | Docker Hub, Docker Inc. |
 | <a id="ext-build-service"></a>Build service | Runs the workflow on native amd64 and arm64 runners | GitHub Actions, GitHub |
 | <a id="ext-database"></a>Database | The SQL server an application connects to | MySQL or MariaDB, chosen by the operator |

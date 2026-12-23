@@ -25,7 +25,9 @@ The build argument `PHP_MODULES` selects the additional PHP modules. Its default
 
 Pass a space-separated `PHP_MODULES` list through `--build-arg`, using the module names accepted by [install-php-extensions], for example `apcu gd imagick intl`. The build compiles them against the selected PHP version and includes their Alpine libraries. Modules compiled into the official image, including `ctype`, `curl`, `dom`, `openssl`, `session`, `sodium` and Zend OPcache, remain available. `mbstring` is in the default list, because the official image compiles it in up to PHP 8.5 only. A module may need additional data files beyond its linked libraries. Add those files to the build's archive selection, as the Dockerfile does for `/usr/share/ImageMagick*` and `/usr/share/icu`.
 
-A module comes from its latest release on PECL. Where that release does not compile with the PHP of the image, the build takes the module from the default branch of its source repository, and once a release compiles, the build uses it again by itself. The build argument `PHP_MODULE_SOURCES` names these sources as `module=repository@branch`, with a configure option after a colon where the module needs one; by default `apcu=krakjoe/apcu@master imagick=Imagick/imagick@master redis=phpredis/phpredis@develop:--enable-redis`.
+A module comes from its latest release on PECL. Where that release does not compile with the PHP of the image, the build takes the module from the default branch of its source repository, and once a release compiles, the build uses it again by itself. The build argument `PHP_MODULE_SOURCES` names these sources as `module=repository@branch`, with a configure option after a colon where the module needs one, and with a version after the module name where [install-php-extensions] needs one; by default `apcu=krakjoe/apcu@master imagick=Imagick/imagick@master redis-stable=phpredis/phpredis@develop:--enable-redis`. redis comes from the release PECL names as stable, because `install-php-extensions` answers the configure questions of redis for that release, also when pecl would install a newer one.
+
+The official image ships PEAR and `pecl` up to PHP 8.5 only. Where they are missing, the build installs them with the PEAR installer from its source repository [pear/pearweb_phars], so `install-php-extensions` compiles PECL modules with `pecl` and `require 'PEAR.php'` works on every PHP branch.
 
 To add a module in a derived image, compile it in the build tag of the runtime and copy the module, its configuration and the libraries it links into the runtime. The build tag carries exactly the PHP of the runtime, so the module loads; a module compiled for another PHP version does not. This adds `xsl` to `latest`; for `8.4`, write `mwaeckerlin/php-fpm:8.4-build` and `mwaeckerlin/php-fpm:8.4`:
 
@@ -267,6 +269,7 @@ networks:
 [fpm]: https://php-fpm.org/ "FastCGI Process Manager"
 [php:fpm-alpine]: https://hub.docker.com/_/php "the official PHP image, built by docker-library from php.net"
 [install-php-extensions]: https://github.com/mlocati/docker-php-extension-installer "installs PHP modules with the libraries they need"
+[pear/pearweb_phars]: https://github.com/pear/pearweb_phars "the PEAR installers that pear.php.net serves"
 [mwaeckerlin/wordpress]: https://github.com/mwaeckerlin/wordpress "WordPress deployment"
 [mwaeckerlin/wordpress-nginx]: https://github.com/mwaeckerlin/wordpress-nginx "WordPress nginx image"
 [mwaeckerlin/wordpress-php-fpm]: https://github.com/mwaeckerlin/wordpress-php-fpm "WordPress PHP-FPM image"
